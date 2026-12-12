@@ -1,0 +1,236 @@
+[
+ {
+  "adj": "BA-ADJ1",
+  "titre": "L'inventaire des quinze manuscrits",
+  "scene": "3 (puis 8, 14, 17)",
+  "destinataires": "tous",
+  "quand": "Quand Usâma déplie l'inventaire. Les joueurs cochent eux-mêmes : emporté, promis, cédé, perdu. La page garde les coches sur leur appareil.",
+  "aide": "adj/ba_adj01.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ2",
+  "titre": "Les Banū ʿAmmār de Tripoli",
+  "scene": "2",
+  "destinataires": "le héros qui réussit Imaginer (3,4), 2 réussites",
+  "quand": "Après la présentation d'Abu Bakr chez Usâma. Le héros qui la reçoit gagne un jeton pur en Bile noire.",
+  "aide": "adj/ba_adj02.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ3",
+  "titre": "Notices des manuscrits",
+  "scene": "3",
+  "destinataires": "le héros qui réussit Imaginer (3,4), 3 réussites, ou Christophe",
+  "quand": "Après la lecture de l'inventaire. Les gains (Luxure, Envie, jeton pur en Sang) sont dans le script de la scène 3.",
+  "aide": "adj/ba_adj03.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ4",
+  "titre": "Les trois options d'Usâma",
+  "scene": "3",
+  "destinataires": "tous",
+  "quand": "Quand Usâma présente les refuges. Les joueurs la gardent sous les yeux pendant la scène 4.",
+  "aide": "adj/ba_adj04.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ5",
+  "titre": "Le prologue du pèlerin de lumière",
+  "scene": "4a",
+  "destinataires": "le héros qui débat avec le pèlerin",
+  "quand": "Sur la place d'al-Ṣāliḥiyya, au début de la joute.",
+  "aide": "adj/ba_adj05.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ6",
+  "titre": "La maison des hadiths et la Sitt",
+  "scene": "4a",
+  "destinataires": "tous",
+  "quand": "Quand Karima fait entrer les héros chez la Sitt.",
+  "aide": "adj/ba_adj06.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ7",
+  "titre": "Le contrat de Munajjā",
+  "scene": "4c",
+  "destinataires": "le héros qui signe",
+  "quand": "Si les héros laissent des livres en gage ou en vendent. Ils remplissent eux-mêmes les numéros et la somme.",
+  "aide": "adj/ba_adj07.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ8",
+  "titre": "Les serments sous le Sceau de la Foi",
+  "scene": "4d",
+  "destinataires": "le porteur du Sceau",
+  "quand": "Si le porteur fait jurer al-Makīn sur le Sceau. Le porteur doit avoir 2 en Foi ou en Loyauté pour entendre la vérité ; sinon le Sceau le rejette (deux dés dévoyés).",
+  "aide": "adj/ba_adj08.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ9",
+  "titre": "La pneumatographie de l'Oronte",
+  "scene": "5",
+  "destinataires": "les héros qui réussissent Dévoiler (7,8)",
+  "quand": "Dans le bosquet, après l'épreuve. Avec 2 ou 3 réussites, montrer la lecture sans le dernier paragraphe ; avec 4 et plus, le dernier paragraphe aussi.",
+  "aide": "adj/ba_adj09.html",
+  "image": "adj/img/adj09_oronte.jpg"
+ },
+ {
+  "adj": "BA-ADJ10",
+  "titre": "Les glyphes de la grotte",
+  "scene": "6",
+  "destinataires": "tous, à déchiffrer",
+  "quand": "Dans le dédale. Montrer d'abord l'image seule ; le texte se dévoile à qui réussit Occulter (3,4), 2 réussites.",
+  "aide": "adj/ba_adj10.html",
+  "image": "adj/img/adj10_glyphes.jpg"
+ },
+ {
+  "adj": "BA-ADJ11",
+  "titre": "La caverne des manuscrits",
+  "scene": "8",
+  "destinataires": "tous",
+  "quand": "À l'entrée dans la caverne, avant le décompte d'Abu Bakr.",
+  "aide": "adj/ba_adj11.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ13",
+  "titre": "Le carnet codé du Hashashin",
+  "scene": "11",
+  "destinataires": "le héros qui fouille le corps",
+  "quand": "Montrer d'abord la page chiffrée : les joueurs peuvent la casser à la table. Qui réussit Occulter (5,6), 3 réussites, reçoit la version déchiffrée (seconde page).",
+  "aide": "adj/ba_adj13.html",
+  "image": "adj/img/adj13_carnet.jpg"
+ },
+ {
+  "adj": "BA-ADJ13b",
+  "titre": "Le carnet déchiffré",
+  "scene": "11",
+  "destinataires": "qui réussit le déchiffrement",
+  "quand": "Après Occulter (5,6), 3 réussites, ou quand la table a cassé le chiffre.",
+  "aide": "adj/ba_adj13b.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ14",
+  "titre": "Le prologue d'Œdipe",
+  "scene": "11",
+  "destinataires": "Christophe, ou tout lecteur du latin",
+  "quand": "Quand Oberto ouvre son codex de Sénèque.",
+  "aide": "adj/ba_adj14.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ15",
+  "titre": "L'ordre du cadi et le laissez-passer",
+  "scene": "12 et 17",
+  "destinataires": "tous",
+  "quand": "À la porte de Bāb al-Jābiya (scène 12) si la garde est jouée ; à la saisie (scène 17). Le laissez-passer ne se montre qu'aux héros qui l'ont obtenu.",
+  "aide": "adj/ba_adj15.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ16",
+  "titre": "Damas vue par Ibn Jubayr",
+  "scene": "13",
+  "destinataires": "tous",
+  "quand": "Pendant la conversation à la Maison, quand Ibn Jubayr raconte sa ville.",
+  "aide": "adj/ba_adj16.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ17",
+  "titre": "Le mythe de Theut et du roi Thamous",
+  "scene": "13",
+  "destinataires": "tous",
+  "quand": "Quand Christophe (ou Muʾayyid) raconte le mythe.",
+  "aide": "adj/ba_adj17.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ19",
+  "titre": "Le diagnostic de Kamàl et la carte de l'assèchement",
+  "scene": "15",
+  "destinataires": "les héros qui suivent ces pistes",
+  "quand": "Première partie après la piste du diagnostic ; seconde partie après la carte de Shirin (ou Imaginer 3,4, 3 réussites).",
+  "aide": "adj/ba_adj19.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ20",
+  "titre": "La parole du devin sabéen",
+  "scene": "15",
+  "destinataires": "les héros qui consultent le devin",
+  "quand": "À la piste de l'haruspice. Après la consultation.",
+  "aide": "adj/ba_adj20.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ21",
+  "titre": "L'aveu d'Abu Bakr",
+  "scene": "15 (puis 18 et 19)",
+  "destinataires": "les héros qui obtiennent l'aveu",
+  "quand": "Quand Abu Bakr avoue, à la piste « Presser Abu Bakr » ou à la scène 19.",
+  "aide": "adj/ba_adj21.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ22",
+  "titre": "Les mosaïques de la Qubba",
+  "scene": "18",
+  "destinataires": "tous ; avec le n°10, +2 dés pour les déchiffrer",
+  "quand": "À l'intérieur de la Qubba. L'image d'abord ; le texte à qui réussit Imaginer (3,4), 3 réussites (mot-clé Clé des paronomases).",
+  "aide": "adj/ba_adj22.html",
+  "image": "adj/img/adj22_mosaiques.jpg"
+ },
+ {
+  "adj": "BA-ADJ23",
+  "titre": "Les énigmes de la sphinxe",
+  "scene": "18",
+  "destinataires": "tous",
+  "quand": "Quand la sphinxe parle. La seconde énigme ne s'affiche qu'après la réponse à la première. Ne jamais donner les réponses.",
+  "aide": "adj/ba_adj23.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ24",
+  "titre": "Les trois voies de la nuit du choix",
+  "scene": "20",
+  "destinataires": "tous",
+  "quand": "Au début de la scène 20, après que chaque héros a dit sa position.",
+  "aide": "adj/ba_adj24.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ25",
+  "titre": "L'horloge de Jayrūn",
+  "scene": "15",
+  "destinataires": "les héros qui la visitent",
+  "quand": "À la piste de l'horloge, après l'épreuve de Fabriquer.",
+  "aide": "adj/ba_adj25.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ26",
+  "titre": "Fiche de départ : la voie de la tradition",
+  "scene": "10",
+  "destinataires": "une table qui commence au chapitre 2",
+  "quand": "Avant la scène 10, si personne n'a joué le chapitre 1. Le meneur coche ces mots-clés dans le conducteur.",
+  "aide": "adj/ba_adj26.html",
+  "image": null
+ },
+ {
+  "adj": "BA-ADJ27",
+  "titre": "Fiche de départ : la voie du négoce",
+  "scene": "10",
+  "destinataires": "une table qui commence au chapitre 2",
+  "quand": "Avant la scène 10, si personne n'a joué le chapitre 1. Le meneur coche ces mots-clés dans le conducteur.",
+  "aide": "adj/ba_adj27.html",
+  "image": null
+ }
+]
