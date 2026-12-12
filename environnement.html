@@ -1244,6 +1244,7 @@ async function gmReset(){
   <span id="lieu-nom-joueur" style="display:none;color:var(--ink2,#6a4a20);"></span>
   <button class="gm-btn safe" id="btn-carte-evts" onclick="CarteEnvPanel.toggle()">🗺️ Carte des événements</button>
   <button class="gm-btn safe" id="btn-carte-geo" style="display:none" onclick="CarteEnvPanel.openGeo()">🧭 Carte des lieux</button>
+  <button class="gm-btn safe" id="btn-conducteur" style="display:none" onclick="Conducteur.open()">🎬 Conducteur</button>
 </div>
 <p class="save-info" id="save-msg">Synchronisation en cours…</p>
 
@@ -2150,13 +2151,14 @@ function envRenderLieuxBar(){
   const E=Object.entries(envMeta.lieux||{});
   if(isGM&&E.length>1){
     sel.style.display=''; nomJ.style.display='none';
-    sel.innerHTML=E.map(([k,l])=>`<option value="${k}"${k===envMeta.lieuActif?' selected':''}>${(l.nom||k).replace(/</g,'&lt;')}</option>`).join('');
+    sel.innerHTML=E.map(([k,l])=>`<option value="${k}"${k===envMeta.lieuActif?' selected':''}>${String((l&&l.nom)||k).replace(/</g,'&lt;')}</option>`).join('');
   } else {
     sel.style.display='none';
     const l=envMeta.lieux[envMeta.lieuActif]; nomJ.textContent=l?(l.nom||envMeta.lieuActif):''; nomJ.style.display=l?'':'none';
   }
   if(!E.length) bar.firstElementChild.style.display='none'; else bar.firstElementChild.style.display='';
   document.getElementById('btn-carte-geo').style.display=envMeta.carteGeo?'':'none';
+  const bc=document.getElementById('btn-conducteur'); if(bc) bc.style.display=isGM?'':'none';
 }
 // Changer de lieu actif : l'octogone courant retourne dans son lieu, celui du nouveau lieu s'affiche
 async function envSwitchLieu(key){
@@ -2190,7 +2192,7 @@ window.addEventListener('message',e=>{
 
 // ── Appliquer état distant ──
 function applyRemoteState(saved){
-  envMetaFrom(saved);
+  try{ envMetaFrom(saved); }catch(err){ console.error('[Sifhr lieux] lecture des lieux impossible :',err); }
   applyingRemote=true;
   try{
     // 1. Mettre à jour les données d'état SANS toucher au rendu encore
@@ -2304,8 +2306,10 @@ async function doLoginWithPw(pw, tryGM, resolvedPid){
         }
         // Charger d'abord l'état Supabase, PUIS initialiser l'UI
         if(row.etat&&Object.keys(row.etat).length>0){
-          applyRemoteState(row.etat);
+          try{ applyRemoteState(row.etat); }catch(err){ console.error('[Sifhr] chargement de l\'état :',err); }
+          try{ envRenderLieuxBar(); }catch(err){ console.error('[Sifhr lieux] barre des lieux :',err); }
         } else {
+          try{ envRenderLieuxBar(); }catch(err){}
           pneuInit();
           pneuRenderButtons();
         }
@@ -5126,5 +5130,118 @@ function chronoInit(){
 }
 
 </script>
+<!-- ══════════ CONDUCTEUR (contrat conducteur ⇄ environnement v1) ══════════ -->
+<div id="cond-overlay" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(30,20,8,.55);">
+  <div style="position:absolute;inset:1.5vh 1.2vw;background:#f6ecd6;border:2px solid #c8860a;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;gap:.6rem;padding:.3rem .7rem;background:#2b1f12;color:#e7b74c;font-family:Cinzel,serif;font-size:.78rem;">
+      <span style="flex:1">🎬 Conducteur du meneur</span>
+      <button onclick="Conducteur.close()" style="background:none;border:1px solid #8a6a3a;color:#f3e2bd;border-radius:4px;cursor:pointer;padding:2px 10px;">Revenir à l'environnement ✕</button>
+    </div>
+    <iframe id="cond-iframe" src="about:blank" title="Conducteur" style="flex:1;border:0;width:100%;"></iframe>
+  </div>
+</div>
+<script>
+/* Le conducteur envoie des commandes ; environnement.html est seul à écrire dans etat. */
+const Conducteur={
+  open(){
+    if(!isGM) return;
+    const fr=document.getElementById('cond-iframe');
+    if(!fr.getAttribute('data-loaded')){
+      const base=new URL(location.href).origin+new URL(location.href).pathname.replace(/[^/]*$/,'');
+      fr.src=base+'conducteur.html?fiche='+encodeURIComponent(FICHE_ID);
+      fr.setAttribute('data-loaded','1');
+    }
+    document.getElementById('cond-overlay').style.display='block';
+    this.pushEtat();
+  },
+  close(){ document.getElementById('cond-overlay').style.display='none'; },
+  win(){ const fr=document.getElementById('cond-iframe'); return fr&&fr.contentWindow; },
+  pushEtat(){
+    const w=this.win(); if(!w) return;
+    const etat={...JSON.parse(JSON.stringify(state)),lieux:envMeta.lieux,lieuActif:envMeta.lieuActif};
+    try{ w.postMessage({type:'SIFHR_ETAT',etat},'*'); }catch(e){}
+  },
+  ack(id,ok,msg){ const w=this.win(); if(w) try{ w.postMessage({type:'SIFHR_ACK',id,ok,msg:msg||''},'*'); }catch(e){} },
+  log(text,pol){ if(!state.dynamiqueLog) state.dynamiqueLog=[]; state.dynamiqueLog.push({ts:Date.now(),pol:pol||'white',text:'🎬 '+text}); renderDynamiqueLog(); },
+
+  // ── Jetons de l'octogone du lieu actif ──
+  retirerJeton(axe,couleur){
+    const t=state.tokens[axe]; if(!t) return false;
+    const i=t.lastIndexOf(couleur); if(i<0) return false;
+    t[i]='empty'; renderToken(axe,i); updateSectorLane(axe); return true;
+  },
+  async jetons(a){
+    if(a.lieu&&a.lieu!==envMeta.lieuActif&&envMeta.lieux&&envMeta.lieux[a.lieu]) await envSwitchLieu(a.lieu);
+    const faits=[];
+    (a.ops||[]).forEach(o=>{
+      if(o.axe==='neuf'){ state.nineCount=Math.max(0,(state.nineCount||0)+o.n); faits.push(o); return; }
+      if(!state.tokens[o.axe]) return;
+      for(let k=0;k<Math.abs(o.n);k++){ const ok=o.n>0?addToken(o.axe,o.couleur):this.retirerJeton(o.axe,o.couleur); if(ok) faits.push(o); }
+    });
+    rebuildLabels(true); if(typeof renderSegmentColors==='function') renderSegmentColors();
+    this.log((a.label||'Jetons')+' ('+faits.length+' changement'+(faits.length>1?'s':'')+')','black');
+    saveState(); return faits.length?null:'aucun jeton modifié';
+  },
+
+  // ── Événements et aides de jeu : etat.slots d'abord, colonne carte en repli ──
+  async reveler(match){
+    const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^\s*(ba-)?adj\d+\s*[·:–-]?\s*/,'').replace(/[«»"']/g,'').trim();
+    const ok=(s)=>s&&((match.adj&&String(s.adj||'').toUpperCase()===match.adj.toUpperCase())||(match.titre&&norm(s.titre)===norm(match.titre)));
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/fiches?id=eq.${encodeURIComponent(FICHE_ID)}&select=etat,carte`,{headers:SB.headers});
+    const d=(await r.json())[0]||{};
+    const sources=[['etat',d.etat||{}],['carte',d.carte||{}]];
+    for(const [col,obj] of sources){
+      const slots=obj.slots||{}; const key=Object.keys(slots).find(k=>ok(slots[k]));
+      if(!key) continue;
+      slots[key].revele_a='tous';
+      const body={id:FICHE_ID}; body[col]={...obj,slots};
+      const w=await fetch(`${SUPABASE_URL}/rest/v1/fiches`,{method:'POST',headers:{...SB.headers,'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
+      if(!w.ok) return 'écriture refusée';
+      this.log('Révélé : '+(slots[key].titre||key)); saveState(); return null;
+    }
+    return 'introuvable dans l\'environnement';
+  },
+
+  // ── Fiches liées : ouvrir ou opposer ──
+  ficheLiee(id){
+    const L=_mjGetFiches(); const want=String(id).toLowerCase();
+    const idx=L.findIndex(p=>{ const f=String(p.id||p).toLowerCase(); return f===want||f.endsWith('-'+want)||f.endsWith('_'+want)||f.includes(want.replace(/_/g,'-')); });
+    return idx<0?null:{idx,p:L[idx]};
+  },
+
+  async exec(m){
+    const a=m.args||{};
+    switch(m.cmd){
+      case 'lieu':
+        if(!envMeta.lieux||!envMeta.lieux[a.lieu]) return 'lieu absent de l\'environnement : '+a.lieu;
+        await envSwitchLieu(a.lieu); return null;
+      case 'jetons': return await this.jetons(a);
+      case 'evenement': return await this.reveler({titre:a.titre});
+      case 'adj': return await this.reveler({adj:a.adj});
+      case 'fiche': { const f=this.ficheLiee(a.id); if(!f) return 'fiche non liée : '+a.id; this.close(); mjOpenFicheByIndex(f.idx,true); return null; }
+      case 'epreuve': { const f=this.ficheLiee(a.id); if(!f) return 'fiche non liée : '+a.id; this.close(); openDuel(f.p.id||f.p,f.p.pwMJ||window._mjPw||''); return null; }
+      case 'temps':
+        if(!state.chronologie?.dateCourante) return 'chronologie non configurée';
+        await chronoAvancerJour(a.jours||1); return null;
+      case 'conducteur': state.conducteur=a.etat||{}; saveState(); return null;
+      default: return 'commande inconnue : '+m.cmd;
+    }
+  }
+};
+window.addEventListener('message',async e=>{
+  const w=Conducteur.win(); if(!w||e.source!==w) return;
+  const m=e.data||{};
+  if(m.type==='CONDUCTEUR_READY'){ Conducteur.pushEtat(); return; }
+  if(m.type!=='SIFHR_CMD'||m.fiche!==FICHE_ID) return;
+  if(!isGM){ Conducteur.ack(m.id,false,'réservé au meneur'); return; }
+  let err=null;
+  try{ err=await Conducteur.exec(m); }catch(x){ err=String(x&&x.message||x); }
+  Conducteur.ack(m.id,!err,err);
+  setTimeout(()=>Conducteur.pushEtat(),700);
+});
+// Tenir le conducteur à jour quand l'état change (joueurs, autre onglet)
+(function(){ const orig=applyRemoteState; applyRemoteState=function(s){ const r=orig.apply(this,arguments); try{ Conducteur.pushEtat(); }catch(e){} return r; }; })();
+</script>
+
 </body>
 </html>
