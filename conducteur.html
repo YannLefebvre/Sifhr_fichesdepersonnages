@@ -332,6 +332,8 @@ function libelle(cmd,a){
   if(cmd==='adj') return 'Remettre '+a.adj+(a.noms?' à '+a.noms:' à tous');
   if(cmd==='donner') return 'Remettre « '+a.titre+' » à '+(a.nom||a.fiche)+(a.rubrique==='artefacts'?' (artefact)':' (équipement)');
   if(cmd==='reprendre') return 'Reprendre « '+a.titre+' » à '+(a.nom||a.fiche);
+  if(cmd==='jetons_fiche') return a.ops.map(o=>(o.n>0?'+':'')+o.n+' '+(o.couleur==='white'?'pur':'dévoyé')+' '+AXE_NOM[o.axe]).join(', ')+' → '+(a.nom||a.fiche);
+  if(cmd==='des_fiche') return (a.n>0?'+':'')+a.n+' dé dévoyé → '+(a.nom||a.fiche);
   if(cmd==='cacher') return 'Cacher l\'événement « '+a.titre+' »';
   if(cmd==='retirer_adj') return 'Retirer '+a.adj;
   if(cmd==='fiche') return 'Ouvrir la fiche : '+(a.nom||a.id);
@@ -564,32 +566,88 @@ function ouvrirChoix(btn,adj,k){
 function fermerHors(e){ const p=document.getElementById('pick'); if(p&&!p.contains(e.target)) fermerChoix(); }
 function fermerChoix(){ const p=document.getElementById('pick'); if(p) p.remove(); document.removeEventListener('click',fermerHors,true); }
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-adjpick]'); if(b) ouvrirChoix(b,b.dataset.adjpick,null); });
-// ── Remettre un objet ou un artefact à une fiche ──
-const OBJETS=['Sceau de la Foi','Cendre du fléau','Volume vert','Codex de Sénèque','Armes du Hashashin','Manuscrit n°'];
+// ── Pour un personnage : objets (bibliothèque interne), jetons, dés dévoyés ──
+let BIB=null;   // traits_db.json : armes, armures, artefacts
+async function chargerBib(){
+  if(BIB) return BIB;
+  try{ const r=await fetch('traits_db.json',{cache:'no-store'}); const d=await r.json();
+    BIB=d.filter(x=>/^(Arme|Armure|Artefact)/.test(x.type||'')).map(x=>({...x,rubrique:/^Artefact/.test(x.type)?'artefacts':'equipement'}))
+      .sort((a,b)=>a.type.localeCompare(b.type)||a.nom.localeCompare(b.nom));
+  }catch(e){ BIB=[]; }
+  return BIB;
+}
+function texteBib(x){
+  const l=[x.effet,x.desc].filter(Boolean).join(' ');
+  const m=[x.niveau&&('Niveau '+x.niveau),x.prereq&&x.prereq!=='Aucun'&&('prérequis : '+x.prereq),x.ether&&x.ether!=='Aucun'&&x.ether!=='aucun'&&('éther : '+x.ether),x.oct&&('octogone : '+x.oct),x.vv&&x.vv!=='Aucun'&&('psychomachie : '+x.vv)].filter(Boolean).join(' · ');
+  return l+(m?' ('+m+')':'');
+}
+const SUGG=['Sceau de la Foi','Cendre du fléau','Volume vert','Codex de Sénèque','Armes du Hashashin','Manuscrit n°'];
 function donsHTML(){
   const L=destinataires();
-  const opt=L.map(x=>`<option value="${esc(x.fiche)}">${esc(x.nom)}${x.pj?'':' (PNJ)'}</option>`).join('');
-  const dons=(S.dons||[]).map((d,i)=>`<div class="don"><span>${d.rubrique==='artefacts'?'⚙':'🎒'} <b>${esc(d.titre)}</b> → ${esc(nomFiche(d.fiche))}</span><button class="btn mini" data-reprendre="${i}" title="Retirer l'objet de la fiche">Reprendre</button></div>`).join('');
-  return `<h4>Remettre un objet</h4><div class="dons"><div class="f">
-    <select id="don-fiche">${opt}</select>
-    <select id="don-rub"><option value="equipement">Équipement</option><option value="artefacts">Artefact</option></select>
-    <input id="don-titre" list="don-sugg" placeholder="Nom de l'objet" style="grid-column:1/-1">
-    <datalist id="don-sugg">${OBJETS.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
-    <textarea id="don-texte" placeholder="Description, effet (facultatif)"></textarea>
-    </div><div style="text-align:right;margin-bottom:4px"><button class="btn mini pri" id="don-go">Remettre</button></div>${dons}</div>`;
+  const cur=S.persoCible&&L.some(x=>x.fiche===S.persoCible)?S.persoCible:(L[0]||{}).fiche;
+  const opt=L.map(x=>`<option value="${esc(x.fiche)}"${x.fiche===cur?' selected':''}>${esc(x.nom)}${x.pj?'':' (PNJ)'}</option>`).join('');
+  const bib=(BIB||[]).map(x=>`<option value="${esc(x.nom)}">${esc(x.type)}</option>`).join('')+SUGG.map(o=>`<option value="${esc(o)}">scénario</option>`).join('');
+  const ax=AXES.map(a=>`<option value="${a}">${AXE_NOM[a]}</option>`).join('');
+  const envois=(S.dons||[]).map((d,i)=>{
+    const qui=esc(nomFiche(d.fiche));
+    const lab=(d.kind||'objet')==='objet'?`${d.rubrique==='artefacts'?'⚙':'🎒'} <b>${esc(d.titre)}</b> → ${qui}`
+      :d.kind==='jetons'?`⬡ ${d.n>0?'+':''}${d.n} ${d.couleur==='white'?'pur':'dévoyé'} ${AXE_NOM[d.axe]} → ${qui}`
+      :`🎲 ${d.n>0?'+':''}${d.n} dé dévoyé → ${qui}`;
+    return `<div class="don"><span>${lab}</span><button class="btn mini" data-reprendre="${i}" title="Annuler cet envoi">${(d.kind||'objet')==='objet'?'Reprendre':'Défaire'}</button></div>`;
+  }).join('');
+  return `<h4>Pour un personnage</h4><div class="dons">
+    <div class="f"><select id="don-fiche" style="grid-column:1/-1">${opt}</select></div>
+    <div class="f">
+      <input id="don-titre" list="don-sugg" placeholder="Objet : chercher dans la bibliothèque…" style="grid-column:1/-1" autocomplete="off">
+      <datalist id="don-sugg">${bib}</datalist>
+      <select id="don-rub"><option value="equipement">Équipement</option><option value="artefacts">Artefact</option></select>
+      <button class="btn mini pri" id="don-go">Remettre l'objet</button>
+      <textarea id="don-texte" placeholder="Description, effet (rempli par la bibliothèque, modifiable)"></textarea>
+    </div>
+    <div class="f" style="grid-template-columns:1.2fr 1fr auto auto;align-items:center">
+      <select id="jet-axe">${ax}</select>
+      <select id="jet-coul"><option value="white">pur ○</option><option value="black">dévoyé ●</option></select>
+      <button class="btn mini" data-jet="1" title="Ajouter ce jeton à l'octogone du personnage">+1</button>
+      <button class="btn mini" data-jet="-1" title="Retirer un jeton de cette couleur">−1</button>
+    </div>
+    <div class="f" style="grid-template-columns:1fr auto auto;align-items:center">
+      <span>Dés dévoyés</span>
+      <button class="btn mini" data-des="1">+1</button>
+      <button class="btn mini" data-des="-1">−1</button>
+    </div>
+    ${envois?'<div style="margin-top:4px">'+envois+'</div>':''}</div>`;
 }
+function cible(){ return document.getElementById('don-fiche').value; }
+function noterEnvoi(d){ (S.dons=S.dons||[]).push({...d,scene:S.scene}); if(S.dons.length>30) S.dons.shift(); save(); renderSide(); }
+document.getElementById('side').addEventListener('change',e=>{
+  if(e.target.id==='don-fiche'){ S.persoCible=e.target.value; save(); return; }
+  if(e.target.id==='don-titre'){
+    const x=(BIB||[]).find(b=>b.nom===e.target.value.trim()); if(!x) return;
+    document.getElementById('don-rub').value=x.rubrique; document.getElementById('don-texte').value=texteBib(x);
+  }
+});
 document.getElementById('side').addEventListener('click',e=>{
   if(e.target.id==='don-go'){
-    const fiche=document.getElementById('don-fiche').value, rubrique=document.getElementById('don-rub').value;
+    const fiche=cible(), rubrique=document.getElementById('don-rub').value;
     const titre=document.getElementById('don-titre').value.trim(), texte=document.getElementById('don-texte').value.trim();
     if(!fiche||!titre){ document.getElementById('don-titre').focus(); return; }
-    send('donner',{fiche,rubrique,titre,texte,nom:nomFiche(fiche)}).then(r=>{ if(r.ok){ (S.dons=S.dons||[]).push({fiche,rubrique,titre,scene:S.scene}); save(); renderSide(); } });
+    send('donner',{fiche,rubrique,titre,texte,nom:nomFiche(fiche)}).then(r=>{ if(r.ok) noterEnvoi({kind:'objet',fiche,rubrique,titre}); });
     return;
   }
+  const j=e.target.closest('[data-jet]');
+  if(j){ const fiche=cible(), n=+j.dataset.jet, axe=document.getElementById('jet-axe').value, couleur=document.getElementById('jet-coul').value;
+    send('jetons_fiche',{fiche,nom:nomFiche(fiche),ops:[{axe,couleur,n}]}).then(r=>{ if(r.ok) noterEnvoi({kind:'jetons',fiche,axe,couleur,n,remplaces:(r.res&&r.res.remplaces)||0}); }); return; }
+  const dd=e.target.closest('[data-des]');
+  if(dd){ const fiche=cible(), n=+dd.dataset.des;
+    send('des_fiche',{fiche,nom:nomFiche(fiche),n}).then(r=>{ if(r.ok) noterEnvoi({kind:'des',fiche,n}); }); return; }
   const b=e.target.closest('[data-reprendre]'); if(!b) return;
-  const i=+b.dataset.reprendre, d=S.dons[i];
-  send('reprendre',{fiche:d.fiche,rubrique:d.rubrique,titre:d.titre,nom:nomFiche(d.fiche)}).then(r=>{ if(r.ok){ S.dons.splice(i,1); save(); renderSide(); } });
+  const i=+b.dataset.reprendre, d=S.dons[i], k=d.kind||'objet', nom=nomFiche(d.fiche);
+  const c=k==='objet'?['reprendre',{fiche:d.fiche,rubrique:d.rubrique,titre:d.titre,nom}]
+    :k==='jetons'?['jetons_fiche',{fiche:d.fiche,nom,ops:[{axe:d.axe,couleur:d.couleur,n:-d.n}].concat(d.remplaces?[{axe:d.axe,couleur:d.couleur==='white'?'black':'white',n:d.remplaces}]:[])}]
+    :['des_fiche',{fiche:d.fiche,nom,n:-d.n}];
+  send(c[0],c[1]).then(r=>{ if(r.ok){ S.dons.splice(i,1); save(); renderSide(); } });
 });
+chargerBib().then(()=>{ if(document.getElementById('don-sugg')) renderSide(); });
 function lieuActifCourant(){ return LIE&&ENV?ENV.lieuActif:DEMO.lieuActif; }
 function adjUrl(id){ const m=/(\d+)\s*([a-z]?)$/i.exec(id)||[]; return 'adj/ba_adj'+String(m[1]||'').padStart(2,'0')+(m[2]||'').toLowerCase()+'.html'; }
 document.getElementById('side').addEventListener('change',e=>{
