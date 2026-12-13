@@ -5184,7 +5184,7 @@ const Conducteur={
   },
 
   // ── Événements et aides de jeu : etat.slots d'abord, colonne carte en repli ──
-  async reveler(match){
+  async reveler(match,cacher){
     const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^\s*(ba-)?adj\d+\s*[·:–-]?\s*/,'').replace(/[«»"']/g,'').trim();
     const ok=(s)=>s&&((match.adj&&String(s.adj||'').toUpperCase()===match.adj.toUpperCase())||(match.titre&&norm(s.titre)===norm(match.titre)));
     const r=await fetch(`${SUPABASE_URL}/rest/v1/fiches?id=eq.${encodeURIComponent(FICHE_ID)}&select=etat,carte`,{headers:SB.headers});
@@ -5193,11 +5193,18 @@ const Conducteur={
     for(const [col,obj] of sources){
       const slots=obj.slots||{}; const key=Object.keys(slots).find(k=>ok(slots[k]));
       if(!key) continue;
-      slots[key].revele_a='tous';
+      const sl=slots[key];
+      if(cacher){
+        // Défaire : rendre la visibilité d'avant la révélation (par défaut : personne)
+        sl.revele_a=(sl.revele_a_avant!==undefined)?sl.revele_a_avant:'aucun'; delete sl.revele_a_avant;
+      } else {
+        if(sl.revele_a!=='tous'&&sl.revele_a_avant===undefined) sl.revele_a_avant=(sl.revele_a===undefined?'aucun':sl.revele_a);
+        sl.revele_a='tous';
+      }
       const body={id:FICHE_ID}; body[col]={...obj,slots};
       const w=await fetch(`${SUPABASE_URL}/rest/v1/fiches`,{method:'POST',headers:{...SB.headers,'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
       if(!w.ok) return 'écriture refusée';
-      this.log('Révélé : '+(slots[key].titre||key)); saveState(); return null;
+      this.log((cacher?'Caché : ':'Révélé : ')+(slots[key].titre||key)); saveState(); return null;
     }
     return 'introuvable dans l\'environnement';
   },
@@ -5218,6 +5225,8 @@ const Conducteur={
       case 'jetons': return await this.jetons(a);
       case 'evenement': return await this.reveler({titre:a.titre});
       case 'adj': return await this.reveler({adj:a.adj});
+      case 'cacher': return await this.reveler({titre:a.titre},true);
+      case 'retirer_adj': return await this.reveler({adj:a.adj},true);
       case 'fiche': { const f=this.ficheLiee(a.id); if(!f) return 'fiche non liée : '+a.id; this.close(); mjOpenFicheByIndex(f.idx,true); return null; }
       case 'epreuve': { const f=this.ficheLiee(a.id); if(!f) return 'fiche non liée : '+a.id; this.close(); openDuel(f.p.id||f.p,f.p.pwMJ||window._mjPw||''); return null; }
       case 'temps':

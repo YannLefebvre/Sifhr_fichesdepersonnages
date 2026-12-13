@@ -114,6 +114,9 @@ details.tb.note>summary{color:var(--ink3);font-weight:400;font-style:italic}
 .act .ic{width:22px;text-align:center;font-size:15px}
 .act.fait{background:#eaf2e3;border-color:#a9c99a}
 .act.fait .btn{border-color:var(--vert);color:var(--vert)}
+.act.fait .btn.defaire{border-color:#a0522d;color:#a0522d;margin-right:4px}
+a.adj-page{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}
+a.adj-page:hover{color:var(--vert)}
 .mots label{display:flex;gap:7px;align-items:flex-start;font-size:13px;padding:3px 2px;cursor:pointer}
 .mots label input{margin-top:2px}
 #mini{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
@@ -172,7 +175,7 @@ const EMBED=window.parent!==window;
 const KEY='sifhr_conducteur_'+FICHE;
 
 // ── État du conducteur ──
-let S={scene:'s1',vues:{},lus:{},faits:{},mots:{},fleau:0,presents:{},pistes:{},journal:[]};
+let S={scene:'s1',vues:{},lus:{},faits:{},mots:{},fleau:0,presents:{},pistes:{},journal:[],prec:{}};
 try{ const raw=localStorage.getItem(KEY); if(raw) S={...S,...JSON.parse(raw)}; }catch(e){}
 if(!Object.keys(S.presents).length) DATA.heros.forEach(h=>S.presents[h.id]=true);
 let ENV=null;            // dernier état reçu d'environnement.html
@@ -314,9 +317,11 @@ function libelle(cmd,a){
   if(cmd==='jetons') return (a.label?a.label+' — ':'')+a.ops.map(o=>(o.n>0?'+':'')+o.n+' '+(o.couleur==='white'?'pur':o.couleur==='black'?'dévoyé':'')+' '+AXE_NOM[o.axe]).join(', ');
   if(cmd==='evenement') return 'Révéler l\'événement « '+a.titre+' »';
   if(cmd==='adj') return 'Remettre '+a.adj;
+  if(cmd==='cacher') return 'Cacher l\'événement « '+a.titre+' »';
+  if(cmd==='retirer_adj') return 'Retirer '+a.adj;
   if(cmd==='fiche') return 'Ouvrir la fiche : '+(a.nom||a.id);
   if(cmd==='epreuve') return 'Épreuve opposée : '+(a.nom||a.id);
-  if(cmd==='temps') return 'Avancer de '+a.jours+' jour'+(a.jours>1?'s':'');
+  if(cmd==='temps') return (a.jours<0?'Reculer de ':'Avancer de ')+Math.abs(a.jours)+' jour'+(Math.abs(a.jours)>1?'s':'');
   return cmd;
 }
 function simuler(cmd,a){
@@ -458,10 +463,13 @@ function renderSide(){
   const side=document.getElementById('side');
   if(S.scene==='liaison'){ side.innerHTML='<h4>Journal</h4><div id="journal"></div>'+carteHTML(); renderJournal(); return; }
   const s=scene(); let h='<h4>Dans l\'environnement</h4>';
-  const act=(k,ic,tx,sub,btn,cmd,args)=>{ const f=S.faits[s.id+'|'+k]; return `<div class="act${f?' fait':''}"><span class="ic">${ic}</span><span class="tx">${tx}${sub?`<small>${sub}</small>`:''}</span><button class="btn mini" data-cmd='${esc(JSON.stringify({k,cmd,args}))}'>${f?'refaire':btn}</button></div>`; };
+  const act=(k,ic,tx,sub,btn,cmd,args)=>{ const f=S.faits[s.id+'|'+k]; const u=f?annulation(k,cmd,args):null;
+    return `<div class="act${f?' fait':''}"><span class="ic">${ic}</span><span class="tx">${tx}${sub?`<small>${sub}</small>`:''}</span>`
+      +(u?`<button class="btn mini defaire" title="${esc(u.titre)}" data-undo='${esc(JSON.stringify({k,cmd:u.cmd,args:u.args}))}'>Défaire</button>`:'')
+      +`<button class="btn mini" data-cmd='${esc(JSON.stringify({k,cmd,args}))}'>${f?'refaire':btn}</button></div>`; };
   if(s.lieu) h+=act('lieu','📍',esc(ENT[s.lieu]?.nom||s.lieu),'rendre ce lieu actif','Activer','lieu',{lieu:s.lieu});
   s.evenements.forEach((ev,i)=>h+=act('ev'+i,'✦','« '+esc(ev)+' »','révéler l\'événement aux joueurs','Révéler','evenement',{titre:ev}));
-  s.adj.forEach(id=>h+=act(id,'📜',`<a class="ent t-adj" data-ent="${id}">${id}</a> · ${esc(ENT[id]?.titre||'')}`,'remettre l\'aide de jeu','Remettre','adj',{adj:id}));
+  s.adj.forEach(id=>h+=act(id,'📜',`<a class="ent t-adj" data-ent="${id}">${id}</a> · <a class="adj-page" href="${adjUrl(id)}" target="_blank" rel="noopener" title="Ouvrir la page de l'aide dans un nouvel onglet">${esc(ENT[id]?.titre||'')} ↗</a>`,'remettre l\'aide de jeu','Remettre','adj',{adj:id}));
   s.octo.forEach((o,i)=>h+=act('oc'+i,'⬡',esc(o.label),esc(o.ops.map(x=>(x.n>0?'+':'')+x.n+' '+(x.couleur==='white'?'pur ':x.couleur==='black'?'dévoyé ':'')+AXE_NOM[x.axe]).join(' · ')),'Appliquer','jetons',{lieu:o.lieu,ops:o.ops,label:o.label}));
   if(s.temps) h+=act('t','⌛',`Avancer de ${s.temps} jour${s.temps>1?'s':''}`,'chronologie de l\'environnement','Avancer','temps',{jours:s.temps});
   const pnj=pnjDeScene(s);
@@ -481,8 +489,29 @@ function pnjDeScene(s){
 document.getElementById('side').addEventListener('click',e=>{
   const b=e.target.closest('[data-cmd]'); if(!b) return;
   const {k,cmd,args}=JSON.parse(b.dataset.cmd);
-  send(cmd,args).then(r=>{ if(r.ok&&!/^[fe]_/.test(k)){ S.faits[S.scene+'|'+k]=true; save(); renderSide(); } });
+  const avant=lieuActifCourant();
+  send(cmd,args).then(r=>{ if(r.ok&&!/^[fe]_/.test(k)){ S.faits[S.scene+'|'+k]=true; if(cmd==='lieu'&&avant&&avant!==args.lieu) S.prec[S.scene+'|'+k]=avant; save(); renderSide(); } });
 });
+document.getElementById('side').addEventListener('click',e=>{
+  const b=e.target.closest('[data-undo]'); if(!b) return;
+  const {k,cmd,args}=JSON.parse(b.dataset.undo);
+  const avant=lieuActifCourant();
+  send(cmd,args).then(r=>{ if(r.ok){
+    // annuler des jetons passe par leur lieu : on revient ensuite au lieu où l'on était
+    if(cmd==='jetons'&&args.lieu&&avant&&avant!==args.lieu) send('lieu',{lieu:avant},true);
+    delete S.faits[S.scene+'|'+k]; delete S.prec[S.scene+'|'+k]; save(); renderSide(); } });
+});
+// Ce qui défait chaque action (null : rien à défaire)
+function annulation(k,cmd,a){
+  if(cmd==='evenement') return {cmd:'cacher',args:{titre:a.titre},titre:'Cacher de nouveau l\'événement aux joueurs'};
+  if(cmd==='adj') return {cmd:'retirer_adj',args:{adj:a.adj},titre:'Retirer l\'aide de jeu aux joueurs'};
+  if(cmd==='jetons') return {cmd:'jetons',args:{lieu:a.lieu,label:'Annulé : '+(a.label||'jetons'),ops:a.ops.map(o=>({...o,n:-o.n}))},titre:'Retirer les jetons ajoutés (et remettre ceux retirés)'};
+  if(cmd==='temps') return {cmd:'temps',args:{jours:-a.jours},titre:'Reculer la chronologie d\'autant'};
+  if(cmd==='lieu'){ const p=(S.prec||{})[S.scene+'|'+k]; return p?{cmd:'lieu',args:{lieu:p},titre:'Revenir à : '+(ENT[p]?.nom||p)}:null; }
+  return null;
+}
+function lieuActifCourant(){ return LIE&&ENV?ENV.lieuActif:DEMO.lieuActif; }
+function adjUrl(id){ const m=/(\d+)\s*([a-z]?)$/i.exec(id)||[]; return 'adj/ba_adj'+String(m[1]||'').padStart(2,'0')+(m[2]||'').toLowerCase()+'.html'; }
 document.getElementById('side').addEventListener('change',e=>{
   const c=e.target.closest('[data-mot]'); if(!c) return; S.mots[c.dataset.mot]=c.checked; save(); renderScene(); renderSide();
 });
@@ -517,7 +546,7 @@ function carteHTML(){
       <div class="row"><button class="btn mini" id="tog-h">${S.presents[e.id]?'Marquer absent':'Marquer présent'}</button></div>`;
   }
   else if(e.type==='lieu'){ h+=`<p>${esc(e.desc)}</p><div class="kv"><b>Clé</b> : ${esc(e.id)}</div><div class="row"><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'lieu',args:{lieu:e.id}}))}'>Rendre actif</button></div>`; }
-  else if(e.type==='adj'){ h+=`<p>${esc(e.titre)}</p><div class="kv"><b>Scènes</b> : ${esc(e.scenes.join(', '))}</div><div class="row"><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'adj',args:{adj:e.id}}))}'>Remettre aux joueurs</button></div>`; }
+  else if(e.type==='adj'){ h+=`<p><a class="adj-page" href="${adjUrl(e.id)}" target="_blank" rel="noopener">${esc(e.titre)} ↗</a></p>`+(e.id==='BA-ADJ13'?`<p><a class="adj-page" href="${adjUrl('BA-ADJ13b')}" target="_blank" rel="noopener">Le carnet déchiffré ↗</a></p>`:'')+`<div class="kv"><b>Scènes</b> : ${esc(e.scenes.join(', '))}</div><div class="row"><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'adj',args:{adj:e.id}}))}'>Remettre aux joueurs</button><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'retirer_adj',args:{adj:e.id}}))}'>Retirer</button></div>`; }
   else if(e.type==='mot'){ h+=`<label style="font-size:13px"><input type="checkbox" id="tog-m"${S.mots[e.id]?' checked':''}> acquis</label><div class="kv"><b>Apparaît dans</b> : ${e.scenes.map(n=>`<a class="ent" data-go="s${n}">${n}</a>`).join(', ')}</div>`; }
   return h+'</div>';
 }
