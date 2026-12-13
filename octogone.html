@@ -1447,8 +1447,19 @@ const CARTE_FICHIERS = {
   'damas':         'carte.html',
   'myriokephalon': 'carte_myriokephalon.html',
 };
+// etat.carte de l'environnement sert aussi à carte.html pour ranger ses données (objet) :
+// seul un nom de carte (texte) désigne le fichier ; un texte éclaté en objet {0:'m',1:'y',…} est recollé.
+function carteNom(v){
+  if(typeof v === 'string') return v;
+  if(v && typeof v === 'object'){
+    const ks = Object.keys(v);
+    if(ks.length && ks.every(k => /^\d+$/.test(k) && typeof v[k] === 'string' && v[k].length === 1))
+      return ks.sort((x, y) => x - y).map(k => v[k]).join('');
+  }
+  return '';
+}
 function getCarteFichier(){
-  const t = state.carteType || '';
+  const t = carteNom(state.carteType);
   return CARTE_FICHIERS[t] || (t ? 'carte_'+t+'.html' : 'carte.html');
 }
 // ── Carte ──
@@ -7504,7 +7515,7 @@ const NotifSystem = {
         });
         const d=await r.json();
         const envData=d[0]||null;
-        if(envData?.etat?.carte !== undefined) state.carteType = envData.etat.carte || '';
+        if(envData?.etat?.carte !== undefined) state.carteType = carteNom(envData.etat.carte);
 
         if(envData?.etat?.tokens){
           this._axes.forEach(axe=>{
@@ -9188,7 +9199,7 @@ async function loadEvtPanel(){
     const row=await evtFetchEnv(envId);
     const envEtat=row?.etat||{};
     const slots=row?.carte?.slots||{};
-    if(row?.etat?.carte !== undefined) state.carteType = row.etat.carte || '';
+    if(row?.etat?.carte !== undefined) state.carteType = carteNom(row.etat.carte);
     const data=evtCollect(envEtat,slots);
     body.innerHTML='';
     let hasContent=false, first=true;
