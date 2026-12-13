@@ -4278,7 +4278,7 @@ async function getPersonnesEnv(){
     const fp=d[0]?.etat?.fichePersonnages||state.envFichePersonnages||[];
     _cachedPersonnes=fp.map(p=>{
       if(typeof p==='string') return {id:p,niveauReveal:2};
-      return {id:p.id||p, niveauReveal:p.niveauReveal||2};
+      return {id:p.id||p, niveauReveal:p.niveauReveal??2};
     }).filter(p=>p.id&&p.id!==FICHE_ID);
   }catch(e){ _cachedPersonnes=[]; }
   return _cachedPersonnes;
@@ -8021,7 +8021,7 @@ const PersonnePanel = {
       // Normaliser : strings → objets
       this._personnes = fp.map(p=>{
         if(typeof p==='string') return {id:p, niveauReveal:2, texteMJ:''};
-        return {id:p.id||p, niveauReveal:p.niveauReveal||2, texteMJ:p.texteMJ||''};
+        return {id:p.id||p, niveauReveal:p.niveauReveal??2, texteMJ:p.texteMJ||''};
       }).filter(p=>p.id && p.id!==FICHE_ID); // exclure soi-même
       this._renderList(this._personnes);
     }catch(e){ this._renderList([]); }
@@ -11600,7 +11600,14 @@ async function exportFicheXLSX(){
   </div>
 </div>
 
-<!-- Mode Combat — module additif, ne modifie aucune fonction existante -->
-<script src="sifhr-combat-mode.js"></script>
+<!-- Mode Combat — module additif, ne modifie aucune fonction existante.
+     Désactivé tant que le module n'est pas achevé : passer SIFHR_COMBAT_ACTIF à true pour le rétablir pour tous.
+     Pour le tester sans le montrer aux joueurs, ajouter &combat=1 à l'adresse de la fiche. -->
+<script>
+  window.SIFHR_COMBAT_ACTIF = false;
+  if (window.SIFHR_COMBAT_ACTIF || new URLSearchParams(location.search).get('combat') === '1') {
+    document.write('<script src="sifhr-combat-mode.js"><\/script>');
+  }
+</script>
 </body>
 </html>

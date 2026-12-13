@@ -2820,7 +2820,7 @@ function renderFichesPersoList(){
   fp.forEach((p,idx)=>{
     const id=typeof p==='string'?p:p.id;
     const pObj=typeof p==='object'?p:{id,niveauReveal:2,texteMJ:'',pwMJ:'',pwJoueur:'',visibilitesVers:{}};
-    const nr=pObj.niveauReveal||2;
+    const nr=pObj.niveauReveal??2;
 
     // ── Conteneur accordéon ──
     const wrap=document.createElement('div');
