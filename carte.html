@@ -730,19 +730,36 @@ function saveState(){
     const msg=document.getElementById('save-msg');
     try{
       const stateCopy=JSON.parse(JSON.stringify(state));
-      // Protéger les champs critiques (lieux, chronologie, fichePersonnages, galerie...)
-      // en les relisant depuis Supabase si absents du state local
-      const CRITIQUES=['lieux','lieuActif','chronologie','fichePersonnages',
-        'bibliotheque_ideaux','galerie','galerieRecues','dynamiqueLog'];
-      const manquants=CRITIQUES.filter(k=>!stateCopy[k]||
-        (typeof stateCopy[k]==='object'&&!Array.isArray(stateCopy[k])&&!Object.keys(stateCopy[k]).length));
-      if(manquants.length){
-        try{
-          const cur=await SB.get(FICHE_ID);
-          if(cur?.etat) manquants.forEach(k=>{ if(cur.etat[k]!==undefined) stateCopy[k]=cur.etat[k]; });
-        }catch(e){}
+      // Contrat carte ⇄ environnement : relire la ligne et ne réécrire que ce qui appartient à la carte.
+      // Tout le reste (lieux, octogone du lieu, conducteur, chronologie, personnages liés…) est conservé tel quel.
+      const rr=await fetch(`${SUPABASE_URL}/rest/v1/fiches?id=eq.${encodeURIComponent(FICHE_ID)}&select=etat`,{headers:SB.hdrs});
+      if(!rr.ok){ msg.textContent='Hors-ligne : non sauvegardé';msg.className='save-msg error';return; }
+      const rd=await rr.json();
+      const remote=(rd[0]?.etat&&typeof rd[0].etat==='object')?rd[0].etat:{};
+      const merged={...remote};
+      const del=window._slotsSupprimes||new Set();
+      const me=playerId;
+      if(isGM){
+        merged.slots={...(remote.slots||{}),...(stateCopy.slots||{})};
+        if(stateCopy.evtsMasques!==undefined) merged.evtsMasques=stateCopy.evtsMasques;
       }
-      const ok=await SB.upsert(FICHE_ID,stateCopy);
+      // Hypothèses : chacun ne réécrit que les siennes
+      const hyp={...(remote.hypotheses||{})};
+      Object.entries(stateCopy.hypotheses||{}).forEach(([k,v])=>{ if(v&&v[me]!==undefined) hyp[k]={...(hyp[k]||{}),[me]:v[me]}; });
+      merged.hypotheses=hyp;
+      // Couleurs : par joueur
+      const coul={...(remote.couleurs||{})};
+      if(stateCopy.couleurs&&stateCopy.couleurs[me]!==undefined) coul[me]=stateCopy.couleurs[me];
+      merged.couleurs=coul;
+      // Constellations : positions communes (meneur) et carte de chaque joueur
+      const rc=(remote.carte&&typeof remote.carte==='object'&&!Array.isArray(remote.carte))?remote.carte:{};
+      const sc=stateCopy.carte||{};
+      merged.carte={...rc,positions:isGM?(sc.positions||{}):(rc.positions||{}),players:{...(rc.players||{})}};
+      if(sc.players&&sc.players[me]!==undefined) merged.carte.players[me]=sc.players[me];
+      // Événements supprimés par le meneur
+      del.forEach(k=>{ if(merged.slots) delete merged.slots[k]; delete merged.hypotheses[k]; if(merged.carte.positions) delete merged.carte.positions[k]; });
+      const ok=await SB.upsert(FICHE_ID,merged);
+      if(ok) del.clear();
       if(ok){msg.textContent='Sauvegardé ✓';msg.className='save-msg saved';setTimeout(()=>{msg.textContent='';msg.className='';},2000);}
       else{msg.textContent='Erreur';msg.className='save-msg error';}
     }catch(e){msg.textContent='Hors-ligne';msg.className='save-msg error';}
@@ -1977,7 +1994,7 @@ function evtListLocate(key){
 async function evtListDelete(key){
   const titre=state.slots[key]?.titre||key;
   if(!confirm('Supprimer "'+titre+'" ?')) return;
-  delete state.slots[key];
+  delete state.slots[key]; (window._slotsSupprimes=window._slotsSupprimes||new Set()).add(key);
   if(state.positions) delete state.positions[key];
   if(state.hypotheses) delete state.hypotheses[key];
   if(state.couleurs) delete state.couleurs[key];
