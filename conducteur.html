@@ -116,6 +116,19 @@ details.tb.note>summary{color:var(--ink3);font-weight:400;font-style:italic}
 .act.fait .btn{border-color:var(--vert);color:var(--vert)}
 .act.fait .btn.defaire{border-color:#a0522d;color:#a0522d;margin-right:4px}
 a.adj-page{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}
+#pick{position:fixed;z-index:50;background:#fff;border:1px solid var(--or);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:10px 12px;width:270px;font-size:13px}
+#pick h5{margin:0 0 6px;font-size:13px}
+#pick .lst{max-height:220px;overflow:auto;margin:4px 0 8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+#pick label{display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pick .grp{grid-column:1/-1;font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+#pick .row{display:flex;gap:6px;justify-content:flex-end}
+.dons{font-size:12.5px}
+.dons .f{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px}
+.dons input,.dons select,.dons textarea{font:inherit;font-size:12.5px;padding:3px 5px;border:1px solid var(--line,#ccc);border-radius:4px;width:100%;box-sizing:border-box}
+.dons textarea{grid-column:1/-1;height:44px;resize:vertical}
+.dons .don{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dotted #ddd}
+.dons .don span{flex:1;min-width:0}
+.act small.dest{color:var(--vert)}
 a.adj-page:hover{color:var(--vert)}
 .mots label{display:flex;gap:7px;align-items:flex-start;font-size:13px;padding:3px 2px;cursor:pointer}
 .mots label input{margin-top:2px}
@@ -175,7 +188,7 @@ const EMBED=window.parent!==window;
 const KEY='sifhr_conducteur_'+FICHE;
 
 // ── État du conducteur ──
-let S={scene:'s1',vues:{},lus:{},faits:{},mots:{},fleau:0,presents:{},pistes:{},journal:[],prec:{}};
+let S={scene:'s1',vues:{},lus:{},faits:{},mots:{},fleau:0,presents:{},pistes:{},journal:[],prec:{},dest:{},dons:[]};
 try{ const raw=localStorage.getItem(KEY); if(raw) S={...S,...JSON.parse(raw)}; }catch(e){}
 if(!Object.keys(S.presents).length) DATA.heros.forEach(h=>S.presents[h.id]=true);
 let ENV=null;            // dernier état reçu d'environnement.html
@@ -184,7 +197,7 @@ const DEMO={lieuActif:'',lieux:{}};  // environnement simulé hors liaison
 let saveT=null;
 function save(){
   try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
-  if(EMBED){ clearTimeout(saveT); saveT=setTimeout(()=>send('conducteur',{etat:{scene:S.scene,mots:S.mots,fleau:S.fleau,presents:S.presents,pistes:S.pistes,faits:S.faits}},true),800); }
+  if(EMBED){ clearTimeout(saveT); saveT=setTimeout(()=>send('conducteur',{etat:{scene:S.scene,mots:S.mots,fleau:S.fleau,presents:S.presents,pistes:S.pistes,faits:S.faits,dest:S.dest,dons:S.dons}},true),800); }
 }
 
 // ── Index des entités ──
@@ -316,7 +329,9 @@ function libelle(cmd,a){
   if(cmd==='lieu') return 'Lieu actif : '+(ENT[a.lieu]?.nom||a.lieu);
   if(cmd==='jetons') return (a.label?a.label+' — ':'')+a.ops.map(o=>(o.n>0?'+':'')+o.n+' '+(o.couleur==='white'?'pur':o.couleur==='black'?'dévoyé':'')+' '+AXE_NOM[o.axe]).join(', ');
   if(cmd==='evenement') return 'Révéler l\'événement « '+a.titre+' »';
-  if(cmd==='adj') return 'Remettre '+a.adj;
+  if(cmd==='adj') return 'Remettre '+a.adj+(a.noms?' à '+a.noms:' à tous');
+  if(cmd==='donner') return 'Remettre « '+a.titre+' » à '+(a.nom||a.fiche)+(a.rubrique==='artefacts'?' (artefact)':' (équipement)');
+  if(cmd==='reprendre') return 'Reprendre « '+a.titre+' » à '+(a.nom||a.fiche);
   if(cmd==='cacher') return 'Cacher l\'événement « '+a.titre+' »';
   if(cmd==='retirer_adj') return 'Retirer '+a.adj;
   if(cmd==='fiche') return 'Ouvrir la fiche : '+(a.nom||a.id);
@@ -469,9 +484,10 @@ function renderSide(){
       +`<button class="btn mini" data-cmd='${esc(JSON.stringify({k,cmd,args}))}'>${f?'refaire':btn}</button></div>`; };
   if(s.lieu) h+=act('lieu','📍',esc(ENT[s.lieu]?.nom||s.lieu),'rendre ce lieu actif','Activer','lieu',{lieu:s.lieu});
   s.evenements.forEach((ev,i)=>h+=act('ev'+i,'✦','« '+esc(ev)+' »','révéler l\'événement aux joueurs','Révéler','evenement',{titre:ev}));
-  s.adj.forEach(id=>h+=act(id,'📜',`<a class="ent t-adj" data-ent="${id}">${id}</a> · <a class="adj-page" href="${adjUrl(id)}" target="_blank" rel="noopener" title="Ouvrir la page de l'aide dans un nouvel onglet">${esc(ENT[id]?.titre||'')} ↗</a>`,'remettre l\'aide de jeu','Remettre','adj',{adj:id}));
+  s.adj.forEach(id=>{ const d=S.dest[s.id+'|'+id]; h+=act(id,'📜',`<a class="ent t-adj" data-ent="${id}">${id}</a> · <a class="adj-page" href="${adjUrl(id)}" target="_blank" rel="noopener" title="Ouvrir la page de l'aide dans un nouvel onglet">${esc(ENT[id]?.titre||'')} ↗</a>`,d?'remise à '+esc(d):'remettre l\'aide de jeu (à tous ou à certains)','Remettre…','adj',{adj:id}); });
   s.octo.forEach((o,i)=>h+=act('oc'+i,'⬡',esc(o.label),esc(o.ops.map(x=>(x.n>0?'+':'')+x.n+' '+(x.couleur==='white'?'pur ':x.couleur==='black'?'dévoyé ':'')+AXE_NOM[x.axe]).join(' · ')),'Appliquer','jetons',{lieu:o.lieu,ops:o.ops,label:o.label}));
   if(s.temps) h+=act('t','⌛',`Avancer de ${s.temps} jour${s.temps>1?'s':''}`,'chronologie de l\'environnement','Avancer','temps',{jours:s.temps});
+  h+=donsHTML();
   const pnj=pnjDeScene(s);
   if(pnj.length){ h+='<h4>Personnages</h4>'; pnj.forEach(id=>{ const p=ENT[id]; h+=`<div class="act"><span class="ic">☺</span><span class="tx"><a class="ent t-pnj" data-ent="${id}">${esc(p.nomCourt)}</a></span>${p.mineur?'':`<button class="btn mini" data-cmd='${esc(JSON.stringify({k:'f_'+id,cmd:'fiche',args:{id:p.id,nom:p.nomCourt}}))}'>Fiche</button><button class="btn mini" data-cmd='${esc(JSON.stringify({k:'e_'+id,cmd:'epreuve',args:{id:p.id,nom:p.nomCourt}}))}'>Épreuve</button>`}</div>`; }); }
   const mots=s.mots.map(id=>ENT[id]);
@@ -489,6 +505,7 @@ function pnjDeScene(s){
 document.getElementById('side').addEventListener('click',e=>{
   const b=e.target.closest('[data-cmd]'); if(!b) return;
   const {k,cmd,args}=JSON.parse(b.dataset.cmd);
+  if(cmd==='adj'){ ouvrirChoix(b,args.adj,k); return; }
   const avant=lieuActifCourant();
   send(cmd,args).then(r=>{ if(r.ok&&!/^[fe]_/.test(k)){ S.faits[S.scene+'|'+k]=true; if(cmd==='lieu'&&avant&&avant!==args.lieu) S.prec[S.scene+'|'+k]=avant; save(); renderSide(); } });
 });
@@ -499,7 +516,7 @@ document.getElementById('side').addEventListener('click',e=>{
   send(cmd,args).then(r=>{ if(r.ok){
     // annuler des jetons passe par leur lieu : on revient ensuite au lieu où l'on était
     if(cmd==='jetons'&&args.lieu&&avant&&avant!==args.lieu) send('lieu',{lieu:avant},true);
-    delete S.faits[S.scene+'|'+k]; delete S.prec[S.scene+'|'+k]; save(); renderSide(); } });
+    delete S.faits[S.scene+'|'+k]; delete S.prec[S.scene+'|'+k]; delete S.dest[S.scene+'|'+k]; save(); renderSide(); } });
 });
 // Ce qui défait chaque action (null : rien à défaire)
 function annulation(k,cmd,a){
@@ -510,6 +527,69 @@ function annulation(k,cmd,a){
   if(cmd==='lieu'){ const p=(S.prec||{})[S.scene+'|'+k]; return p?{cmd:'lieu',args:{lieu:p},titre:'Revenir à : '+(ENT[p]?.nom||p)}:null; }
   return null;
 }
+// ── Destinataires : fiches liées à l'environnement (PJ d'abord), ou les héros en démonstration ──
+function nomFiche(id){
+  const h=DATA.heros.find(x=>x.id===id||id.endsWith('_'+x.id)||id.endsWith('-'+x.id)); if(h) return h.court;
+  const p=Object.values(ENT).find(e=>e.type==='pnj'&&(e.id===id||id.endsWith(e.id))); if(p) return p.nomCourt;
+  return id.replace(/_/g,' ');
+}
+function destinataires(){
+  if(LIE&&ENV&&Array.isArray(ENV.fichePersonnages)&&ENV.fichePersonnages.length)
+    return ENV.fichePersonnages.map(p=>typeof p==='string'?{id:p}:p).map(p=>({fiche:p.id,nom:nomFiche(p.id),pj:!!p.pwJoueur||p.categorie==='pj'}))
+      .sort((a,b)=>(b.pj-a.pj)||a.nom.localeCompare(b.nom));
+  return DATA.heros.map(h=>({fiche:h.id,nom:h.court,pj:true}));
+}
+function presentParDefaut(d){ const h=DATA.heros.find(x=>x.id===d.fiche||d.fiche.endsWith(x.id)); return d.pj&&(!h||S.presents[h.id]); }
+// ── Remettre une aide : à tous ou à certains ──
+function ouvrirChoix(btn,adj,k){
+  fermerChoix();
+  const L=destinataires(); const pj=L.filter(x=>x.pj), pnj=L.filter(x=>!x.pj);
+  const lab=x=>`<label title="${esc(x.fiche)}"><input type="checkbox" value="${esc(x.fiche)}"${presentParDefaut(x)?' checked':''}> ${esc(x.nom)}</label>`;
+  const el=document.createElement('div'); el.id='pick';
+  el.innerHTML=`<h5>Remettre ${esc(adj)}</h5><div class="lst">${pj.length?'<div class="grp">Personnages joueurs</div>'+pj.map(lab).join(''):''}${pnj.length?'<div class="grp">Autres fiches liées</div>'+pnj.map(lab).join(''):''}</div>
+    <div class="row"><button class="btn mini" data-p="annuler">Annuler</button><button class="btn mini" data-p="tous">À tous</button><button class="btn mini pri" data-p="coches">Aux cochés</button></div>`;
+  document.body.appendChild(el);
+  const r=btn.getBoundingClientRect(); el.style.top=Math.min(r.bottom+4,innerHeight-el.offsetHeight-8)+'px'; el.style.left=Math.max(8,Math.min(r.right-el.offsetWidth,innerWidth-el.offsetWidth-8))+'px';
+  el.addEventListener('click',e=>{
+    const b=e.target.closest('[data-p]'); if(!b) return;
+    if(b.dataset.p==='annuler') return fermerChoix();
+    const dest=b.dataset.p==='tous'?null:[...el.querySelectorAll('input:checked')].map(i=>i.value);
+    if(dest&&!dest.length) return;
+    fermerChoix();
+    const noms=dest?dest.map(nomFiche).join(', '):'tous';
+    send('adj',dest?{adj,dest,noms}:{adj}).then(r=>{ if(r.ok&&k){ S.faits[S.scene+'|'+k]=true; const old=S.dest[S.scene+'|'+k]; S.dest[S.scene+'|'+k]=dest&&old&&old!=='tous'?old+', '+noms:noms; save(); renderSide(); } });
+  });
+  setTimeout(()=>document.addEventListener('click',fermerHors,true),0);
+}
+function fermerHors(e){ const p=document.getElementById('pick'); if(p&&!p.contains(e.target)) fermerChoix(); }
+function fermerChoix(){ const p=document.getElementById('pick'); if(p) p.remove(); document.removeEventListener('click',fermerHors,true); }
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-adjpick]'); if(b) ouvrirChoix(b,b.dataset.adjpick,null); });
+// ── Remettre un objet ou un artefact à une fiche ──
+const OBJETS=['Sceau de la Foi','Cendre du fléau','Volume vert','Codex de Sénèque','Armes du Hashashin','Manuscrit n°'];
+function donsHTML(){
+  const L=destinataires();
+  const opt=L.map(x=>`<option value="${esc(x.fiche)}">${esc(x.nom)}${x.pj?'':' (PNJ)'}</option>`).join('');
+  const dons=(S.dons||[]).map((d,i)=>`<div class="don"><span>${d.rubrique==='artefacts'?'⚙':'🎒'} <b>${esc(d.titre)}</b> → ${esc(nomFiche(d.fiche))}</span><button class="btn mini" data-reprendre="${i}" title="Retirer l'objet de la fiche">Reprendre</button></div>`).join('');
+  return `<h4>Remettre un objet</h4><div class="dons"><div class="f">
+    <select id="don-fiche">${opt}</select>
+    <select id="don-rub"><option value="equipement">Équipement</option><option value="artefacts">Artefact</option></select>
+    <input id="don-titre" list="don-sugg" placeholder="Nom de l'objet" style="grid-column:1/-1">
+    <datalist id="don-sugg">${OBJETS.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
+    <textarea id="don-texte" placeholder="Description, effet (facultatif)"></textarea>
+    </div><div style="text-align:right;margin-bottom:4px"><button class="btn mini pri" id="don-go">Remettre</button></div>${dons}</div>`;
+}
+document.getElementById('side').addEventListener('click',e=>{
+  if(e.target.id==='don-go'){
+    const fiche=document.getElementById('don-fiche').value, rubrique=document.getElementById('don-rub').value;
+    const titre=document.getElementById('don-titre').value.trim(), texte=document.getElementById('don-texte').value.trim();
+    if(!fiche||!titre){ document.getElementById('don-titre').focus(); return; }
+    send('donner',{fiche,rubrique,titre,texte,nom:nomFiche(fiche)}).then(r=>{ if(r.ok){ (S.dons=S.dons||[]).push({fiche,rubrique,titre,scene:S.scene}); save(); renderSide(); } });
+    return;
+  }
+  const b=e.target.closest('[data-reprendre]'); if(!b) return;
+  const i=+b.dataset.reprendre, d=S.dons[i];
+  send('reprendre',{fiche:d.fiche,rubrique:d.rubrique,titre:d.titre,nom:nomFiche(d.fiche)}).then(r=>{ if(r.ok){ S.dons.splice(i,1); save(); renderSide(); } });
+});
 function lieuActifCourant(){ return LIE&&ENV?ENV.lieuActif:DEMO.lieuActif; }
 function adjUrl(id){ const m=/(\d+)\s*([a-z]?)$/i.exec(id)||[]; return 'adj/ba_adj'+String(m[1]||'').padStart(2,'0')+(m[2]||'').toLowerCase()+'.html'; }
 document.getElementById('side').addEventListener('change',e=>{
@@ -546,7 +626,7 @@ function carteHTML(){
       <div class="row"><button class="btn mini" id="tog-h">${S.presents[e.id]?'Marquer absent':'Marquer présent'}</button></div>`;
   }
   else if(e.type==='lieu'){ h+=`<p>${esc(e.desc)}</p><div class="kv"><b>Clé</b> : ${esc(e.id)}</div><div class="row"><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'lieu',args:{lieu:e.id}}))}'>Rendre actif</button></div>`; }
-  else if(e.type==='adj'){ h+=`<p><a class="adj-page" href="${adjUrl(e.id)}" target="_blank" rel="noopener">${esc(e.titre)} ↗</a></p>`+(e.id==='BA-ADJ13'?`<p><a class="adj-page" href="${adjUrl('BA-ADJ13b')}" target="_blank" rel="noopener">Le carnet déchiffré ↗</a></p>`:'')+`<div class="kv"><b>Scènes</b> : ${esc(e.scenes.join(', '))}</div><div class="row"><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'adj',args:{adj:e.id}}))}'>Remettre aux joueurs</button><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'retirer_adj',args:{adj:e.id}}))}'>Retirer</button></div>`; }
+  else if(e.type==='adj'){ h+=`<p><a class="adj-page" href="${adjUrl(e.id)}" target="_blank" rel="noopener">${esc(e.titre)} ↗</a></p>`+(e.id==='BA-ADJ13'?`<p><a class="adj-page" href="${adjUrl('BA-ADJ13b')}" target="_blank" rel="noopener">Le carnet déchiffré ↗</a></p>`:'')+`<div class="kv"><b>Scènes</b> : ${esc(e.scenes.join(', '))}</div><div class="row"><button class="btn mini" data-adjpick="${esc(e.id)}">Remettre…</button><button class="btn mini" data-c2='${esc(JSON.stringify({cmd:'retirer_adj',args:{adj:e.id}}))}'>Retirer</button></div>`; }
   else if(e.type==='mot'){ h+=`<label style="font-size:13px"><input type="checkbox" id="tog-m"${S.mots[e.id]?' checked':''}> acquis</label><div class="kv"><b>Apparaît dans</b> : ${e.scenes.map(n=>`<a class="ent" data-go="s${n}">${n}</a>`).join(', ')}</div>`; }
   return h+'</div>';
 }

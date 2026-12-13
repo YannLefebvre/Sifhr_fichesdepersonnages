@@ -5235,7 +5235,7 @@ const Conducteur={
   },
 
   // ── Événements et aides de jeu : etat.slots d'abord, colonne carte en repli ──
-  async reveler(match,cacher){
+  async reveler(match,cacher,dest){
     const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^\s*(ba-)?adj\d+\s*[·:–-]?\s*/,'').replace(/[«»"']/g,'').trim();
     const ok=(s)=>s&&((match.adj&&String(s.adj||'').toUpperCase()===match.adj.toUpperCase())||(match.titre&&norm(s.titre)===norm(match.titre)));
     const r=await fetch(`${SUPABASE_URL}/rest/v1/fiches?id=eq.${encodeURIComponent(FICHE_ID)}&select=etat,carte`,{headers:SB.headers});
@@ -5250,14 +5250,42 @@ const Conducteur={
         sl.revele_a=(sl.revele_a_avant!==undefined)?sl.revele_a_avant:'aucun'; delete sl.revele_a_avant;
       } else {
         if(sl.revele_a!=='tous'&&sl.revele_a_avant===undefined) sl.revele_a_avant=(sl.revele_a===undefined?'aucun':sl.revele_a);
-        sl.revele_a='tous';
+        if(Array.isArray(dest)&&dest.length){
+          // remise à certaines fiches seulement : on ajoute aux destinataires déjà servis
+          if(sl.revele_a!=='tous') sl.revele_a=[...new Set([...(Array.isArray(sl.revele_a)?sl.revele_a:[]),...dest])];
+        } else sl.revele_a='tous';
       }
       const body={id:FICHE_ID}; body[col]={...obj,slots};
       const w=await fetch(`${SUPABASE_URL}/rest/v1/fiches`,{method:'POST',headers:{...SB.headers,'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
       if(!w.ok) return 'écriture refusée';
-      this.log((cacher?'Caché : ':'Révélé : ')+(slots[key].titre||key)); saveState(); return null;
+      this.log((cacher?'Caché : ':'Révélé : ')+(slots[key].titre||key)+(!cacher&&Array.isArray(dest)&&dest.length?' → '+dest.join(', '):'')); saveState(); return null;
     }
     return 'introuvable dans l\'environnement';
+  },
+
+  // ── Objets et artefacts : écrits dans la fiche du personnage (première case libre) ──
+  async donner(a,reprendre){
+    const RUB={equipement:6,artefacts:5}; const max=RUB[a.rubrique]; if(!max) return 'rubrique inconnue : '+a.rubrique;
+    if(!_mjGetFiches().some(p=>(p.id||p)===a.fiche)) return 'fiche non liée : '+a.fiche;
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/fiches?id=eq.${encodeURIComponent(a.fiche)}&select=etat`,{headers:SB.headers});
+    if(!r.ok) return 'lecture impossible';
+    const d=(await r.json())[0]; if(!d) return 'fiche introuvable : '+a.fiche;
+    const etat=(d.etat&&typeof d.etat==='object')?d.etat:{};
+    const arr=Array.isArray(etat[a.rubrique])?etat[a.rubrique].slice():[];
+    const vide=x=>!x||(!(x.title||'').trim()&&!(x.text||'').trim());
+    if(reprendre){
+      const i=arr.findIndex(x=>x&&x.donConducteur&&x.title===a.titre);
+      if(i<0) return 'objet absent de la fiche';
+      arr[i]={title:'',text:'',bm:0,image:null};
+    } else {
+      let i=arr.findIndex(vide);
+      if(i<0){ if(arr.length>=max) return 'plus de place dans la fiche ('+(a.rubrique==='artefacts'?'artefacts':'équipement')+')'; i=arr.length; }
+      arr[i]={title:a.titre,text:a.texte||'',bm:0,image:null,locked:false,donConducteur:true};
+    }
+    const w=await fetch(`${SUPABASE_URL}/rest/v1/fiches?id=eq.${encodeURIComponent(a.fiche)}`,{method:'PATCH',
+      headers:{...SB.headers,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({etat:{...etat,[a.rubrique]:arr}})});
+    if(!w.ok) return 'écriture refusée';
+    this.log((reprendre?'Repris : ':'Remis : ')+a.titre+(reprendre?' à ':' → ')+(a.nom||a.fiche)); return null;
   },
 
   // ── Fiches liées : ouvrir ou opposer ──
@@ -5275,9 +5303,11 @@ const Conducteur={
         await envSwitchLieu(a.lieu); return null;
       case 'jetons': return await this.jetons(a);
       case 'evenement': return await this.reveler({titre:a.titre});
-      case 'adj': return await this.reveler({adj:a.adj});
+      case 'adj': return await this.reveler({adj:a.adj},false,a.dest);
       case 'cacher': return await this.reveler({titre:a.titre},true);
       case 'retirer_adj': return await this.reveler({adj:a.adj},true);
+      case 'donner': return await this.donner(a,false);
+      case 'reprendre': return await this.donner(a,true);
       case 'fiche': { const f=this.ficheLiee(a.id); if(!f) return 'fiche non liée : '+a.id; this.close(); mjOpenFicheByIndex(f.idx,true); return null; }
       case 'epreuve': { const f=this.ficheLiee(a.id); if(!f) return 'fiche non liée : '+a.id; this.close(); openDuel(f.p.id||f.p,f.p.pwMJ||window._mjPw||''); return null; }
       case 'temps':
