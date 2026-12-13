@@ -967,11 +967,24 @@ async function gmReset(){
     border:none; border-radius:6px 0 0 6px; cursor:pointer;
     box-shadow:-2px 2px 8px rgba(0,0,0,.25); }
   #mj-fiches-nav-panel { display:none; position:fixed;
-    right:2.2rem; top:calc(50vh - 12rem);
+    right:2.2rem; top:8vh; max-height:84vh; width:min(380px, 86vw);
     background:var(--bg); border:1px solid var(--accent);
     border-radius:8px 0 0 8px; padding:.7rem .8rem;
-    box-shadow:-4px 4px 18px rgba(0,0,0,.25); min-width:180px; }
-  #mj-fiches-nav-panel.open { display:block; }
+    box-shadow:-4px 4px 18px rgba(0,0,0,.25); flex-direction:column; }
+  #mj-fiches-nav-panel.open { display:flex; }
+  #mj-nav-search { width:100%; box-sizing:border-box; font-family:inherit; font-size:.8rem;
+    padding:.3rem .5rem; margin-bottom:.45rem; border:1px solid var(--border2); border-radius:4px;
+    background:var(--input-bg); color:var(--ink); }
+  #mj-nav-list { overflow-y:auto; flex:1; min-height:0; padding-right:2px; }
+  .mj-nav-groupe { font-family:'Cinzel',serif; font-size:.62rem; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--ink3); margin:.35rem 0 .25rem; display:flex; justify-content:space-between; }
+  .mj-nav-grille { display:grid; grid-template-columns:1fr 1fr; gap:.25rem; margin-bottom:.3rem; }
+  .mj-nav-cell { display:flex; min-width:0; }
+  .mj-nav-cell .mj-nav-btn { flex:1; min-width:0; margin:0; border-radius:4px 0 0 4px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; font-size:.68rem; padding:.28rem .4rem; text-transform:none; }
+  .mj-nav-vuej { border:1px solid var(--border2); border-left:none; border-radius:0 4px 4px 0; background:var(--input-bg);
+    cursor:pointer; font-size:.68rem; padding:0 .3rem; color:var(--ink3); }
+  .mj-nav-vuej:hover { background:#185FA5; color:#fff; border-color:#185FA5; }
   .mj-nav-title { font-family:'Cinzel',serif; font-size:.72rem;
     color:var(--accent); letter-spacing:.06em; margin-bottom:.5rem;
     border-bottom:1px solid var(--border2); padding-bottom:.3rem; }
@@ -3508,10 +3521,12 @@ function startMjDiceObservation(){
   <button id="mj-fiches-nav-toggle" onclick="mjToggleFichesNav()">📋 Fiches</button>
   <div id="mj-fiches-nav-panel">
     <div style="display:flex;align-items:center;margin-bottom:.4rem;">
-      <span class="mj-nav-title" style="flex:1;margin:0;">Fiches joueurs</span>
+      <span class="mj-nav-title" style="flex:1;margin:0;">Fiches des personnages</span>
       <button onclick="document.getElementById('mj-fiches-nav-panel').classList.remove('open')"
         style="background:none;border:none;cursor:pointer;color:var(--ink3);font-size:1rem;line-height:1;">✕</button>
     </div>
+    <input id="mj-nav-search" type="search" placeholder="Chercher un personnage…" autocomplete="off"
+      oninput="mjRenderNavList()" onkeydown="if(event.key==='Enter'){const b=document.querySelector('#mj-nav-list .mj-nav-btn');if(b)b.click();}">
     <div id="mj-nav-list"></div>
   </div>
 </div>
@@ -3630,12 +3645,12 @@ function mjOpenFicheByIndex(idx, gm=true){
   if(pw) url+='&pw='+encodeURIComponent(pw);
   if(gm) url+='&gm=1';
   iframe.src=url;
-  title.textContent=(gm?'👁 ':'👤 ')+id+(gm?' (MJ)':' (joueur)');
+  title.textContent=(gm?'👁 ':'👤 ')+((typeof _mjNoms!=='undefined'&&_mjNoms[id])||id)+(gm?' (MJ)':' (joueur)');
   if(toggleBtn) toggleBtn.textContent=gm?'👤 Vue joueur':'👁 Vue MJ';
   overlay.style.display='flex';
   // Mettre à jour le bouton actif dans le panneau nav
-  document.querySelectorAll('.mj-nav-btn').forEach((b,i)=>{
-    b.classList.toggle('active', i===_mjNavIndex);
+  document.querySelectorAll('#mj-nav-list .mj-nav-btn').forEach(b=>{
+    b.classList.toggle('active', +b.dataset.idx===_mjNavIndex);
   });
 }
 
@@ -3653,8 +3668,27 @@ function mjToggleFicheView(){
 function mjToggleFichesNav(){
   const panel=document.getElementById('mj-fiches-nav-panel');
   panel.classList.toggle('open');
-  if(panel.classList.contains('open')) mjRenderNavList();
+  if(panel.classList.contains('open')){
+    mjRenderNavList(); mjChargerNoms();
+    const q=document.getElementById('mj-nav-search'); if(q){ q.value=''; setTimeout(()=>q.focus(),50); }
+  }
 }
+
+// Noms affichés : lus une fois dans la table (id → nom), sans les mots de passe
+let _mjNoms={};
+async function mjChargerNoms(){
+  const ids=_mjGetFiches().map(p=>p.id||p).filter(id=>!(id in _mjNoms));
+  if(!ids.length) return;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/fiches?select=id,nom&id=in.(${ids.map(i=>'"'+String(i).replace(/"/g,'')+'"').map(encodeURIComponent).join(',')})`,{headers:SB.headers});
+    if(!r.ok) return;
+    (await r.json()).forEach(x=>{ _mjNoms[x.id]=(x.nom&&x.nom!=='null')?x.nom:''; });
+    ids.forEach(i=>{ if(!(i in _mjNoms)) _mjNoms[i]=''; });
+    mjRenderNavList();
+  }catch(e){}
+}
+// PJ : fiche liée avec un mot de passe joueur ; PNJ : sans (ou catégorie explicite)
+function mjCategorie(p){ if(p.categorie==='pj'||p.categorie==='pnj') return p.categorie; return p.pwJoueur?'pj':'pnj'; }
 
 function mjRenderNavList(){
   const list=document.getElementById('mj-nav-list');
@@ -3665,17 +3699,34 @@ function mjRenderNavList(){
     list.innerHTML='<span style="font-size:.75rem;color:var(--ink3);font-style:italic;">Aucune fiche liée.</span>';
     return;
   }
-  fiches.forEach((p,i)=>{
-    const id=p.id||p;
-    const btn=document.createElement('button');
-    btn.className='mj-nav-btn'+(i===_mjNavIndex?' active':'');
-    btn.textContent=id;
-    btn.addEventListener('click',()=>{
-      mjOpenFicheByIndex(i, true);
-      document.getElementById('mj-fiches-nav-panel').classList.remove('open');
+  const sansAcc=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u02bf\u02be’']/g,'');
+  const q=sansAcc(document.getElementById('mj-nav-search')?.value||'');
+  const items=fiches.map((p,i)=>{ const id=p.id||p; const nom=_mjNoms[id]||id.replace(/_/g,' '); return {p,i,id,nom,cat:mjCategorie(p)}; })
+    .filter(x=>!q||sansAcc(x.nom).includes(q)||sansAcc(x.id).includes(q));
+  const groupes=[['pj','Personnages joueurs'],['pnj','Personnages non joueurs']];
+  groupes.forEach(([cat,lab])=>{
+    const g=items.filter(x=>x.cat===cat).sort((a,b)=>sansAcc(a.nom).localeCompare(sansAcc(b.nom)));
+    if(!g.length) return;
+    const h=document.createElement('div'); h.className='mj-nav-groupe'; h.innerHTML=`<span>${lab}</span><span>${g.length}</span>`;
+    list.appendChild(h);
+    const grille=document.createElement('div'); grille.className='mj-nav-grille';
+    g.forEach(x=>{
+      const cell=document.createElement('div'); cell.className='mj-nav-cell';
+      const btn=document.createElement('button');
+      btn.className='mj-nav-btn'+(x.i===_mjNavIndex?' active':'');
+      btn.dataset.idx=x.i; btn.textContent=x.nom; btn.title=x.nom+' — '+x.id+' (vue MJ)';
+      btn.addEventListener('click',()=>{ mjOpenFicheByIndex(x.i, true); document.getElementById('mj-fiches-nav-panel').classList.remove('open'); });
+      cell.appendChild(btn);
+      if(x.p.pwJoueur){
+        const vj=document.createElement('button'); vj.className='mj-nav-vuej'; vj.textContent='👤'; vj.title='Vue joueur';
+        vj.addEventListener('click',()=>{ mjOpenFicheByIndex(x.i, false); document.getElementById('mj-fiches-nav-panel').classList.remove('open'); });
+        cell.appendChild(vj);
+      }
+      grille.appendChild(cell);
     });
-    list.appendChild(btn);
+    list.appendChild(grille);
   });
+  if(!items.length) list.innerHTML='<span style="font-size:.75rem;color:var(--ink3);font-style:italic;">Aucun personnage ne correspond.</span>';
 }
 
 // ── Remplacer openEnvFiche pour utiliser le nouveau système ──
